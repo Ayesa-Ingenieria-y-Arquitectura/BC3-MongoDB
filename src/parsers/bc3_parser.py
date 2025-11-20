@@ -26,7 +26,6 @@ class BC3Parser:
         self.conceptos: List[Concepto] = []
         self.record_parser = RecordParser()
         self.mediciones: List[Medicion] = []
-        self.textos_pliegos: List[TextoPliego] = []
         self.descomposiciones: List[Descomposicion] = []
         self.encoding = encoding or settings.DEFAULT_ENCODING
 
@@ -67,8 +66,7 @@ class BC3Parser:
                 'conceptos': self.conceptos,
                 'descomposiciones': self.descomposiciones,
                 'mediciones': self.mediciones,
-                'textos': self.textos,
-                'textos_pliego': self.textos_pliegos
+                'textos': self.textos
             }
 
         except Exception as e:
@@ -166,9 +164,6 @@ class BC3Parser:
                 self.__process_medicion(record)
             elif record_type == "T":
                 self.__process_texto(record)
-            elif record_type == "X":
-                # self.__process_texto_pliego(record)
-                pass
 
         except Exception as e:
             logger.warning("Error procesando registro tipo"
@@ -214,15 +209,7 @@ class BC3Parser:
         if texto:
             self.textos.append(texto)
 
-    def __process_texto_pliego(
-        self,
-        record: str
-    ):
-        texto_pliego = self.record_parser.parse_texto_pliego(
-            record, self.metadata.get('archivo')
-        )
-        if texto_pliego:
-            self.textos_pliegos.append(texto_pliego)
+
 
     def __post_process(self):
         precios = {

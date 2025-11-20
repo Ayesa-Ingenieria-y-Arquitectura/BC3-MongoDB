@@ -14,13 +14,8 @@ class BC3BaseModel(BaseModel):
         description="ID único del documento"
     )
 
-    archivo_origen: Optional[str] = Field(
-        None,
-        description="Nombre del archivo BC3"
-    )
-
-    fecha_importacion: datetime = Field(
-        default_factory=datetime.now
+    fecha_importacion: str = Field(
+        default_factory=lambda: datetime.now().date().isoformat()
     )
 
     version_bc3: Optional[str] = Field(
@@ -30,9 +25,7 @@ class BC3BaseModel(BaseModel):
 
     class Config:
         arbitrary_types_allowed = True
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
+        json_encoders = {}
 
     def to_mongo(self) -> Dict[str, Any]:
         """Convierte los distintos modelos a json para MongoDB"""

@@ -25,7 +25,7 @@ class Concepto(BC3BaseModel):
         description="Resumen o breve descripción del concepto"
     )
 
-    precio: Optional[Decimal] = Field(
+    precio: list[Optional[Decimal]] = Field(
         None,
         description="Precio unitario del concepto"
     )

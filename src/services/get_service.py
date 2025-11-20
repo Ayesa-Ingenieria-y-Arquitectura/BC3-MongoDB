@@ -14,7 +14,7 @@ class GetService:
 
             if arboles is not None:
                 result = arboles.find_one({
-                    "archivo_origen": project
+                    "_id": project
                 })
                 return result
             return None

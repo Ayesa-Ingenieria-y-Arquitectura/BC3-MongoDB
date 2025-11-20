@@ -1,5 +1,5 @@
 from src.services.upload_service import UploadService
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException
 
 import tempfile
 import os
@@ -15,10 +15,7 @@ service = UploadService()
 )
 async def importar_bc3(
     filename: str,
-    file: UploadFile = File(...),
-    exportar_arbol_json: bool = Form(False),
-    validar_arbol: bool = Form(True),
-    sobrescribir: bool = Form(True),
+    file: UploadFile = File(...)
 ):
     """Importar archivo BC3 y guardar estructura de árbol"""
 
@@ -39,10 +36,7 @@ async def importar_bc3(
         # Procesar archivo
         resultado = service.importar_solo_arbol(
             filepath=temp_filepath,
-            archivo_name=filename,
-            exportar_arbol_json=exportar_arbol_json,
-            validar_arbol=validar_arbol,
-            sobrescribir=sobrescribir
+            archivo_name=filename
         )
 
         if resultado:
@@ -52,7 +46,10 @@ async def importar_bc3(
                 "size": len(content)
             }
         else:
-            raise HTTPException(status_code=400, detail=resultado["error"])
+            raise HTTPException(
+                status_code=500, 
+                detail="Error al procesar el archivo BC3. Revisa los logs del servidor para más detalles."
+            )
 
     finally:
         # Limpiar archivo temporal

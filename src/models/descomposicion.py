@@ -71,5 +71,5 @@ class Descomposicion(BC3BaseModel):
                 if c.codigo_componente in precios_unitarios:
                     precio = precios_unitarios[c.codigo_componente]
                     factor = c.factor or Decimal(1)
-                    total += precio * factor
+                    total += precio[0] * factor
             self.importe_total = total

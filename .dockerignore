@@ -1,0 +1,14 @@
+test
+**__pycache__
+.pytest_cache
+.venv
+htmlcov
+data
+.coverage
+.env
+.gitignore
+a.json
+bc3_import.log
+pytest.ini
+Readme.md
+testing.py

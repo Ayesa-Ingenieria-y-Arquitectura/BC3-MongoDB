@@ -43,11 +43,12 @@ class RecordParser:
                         if len(fields) > 2 else None),
                 resumen=(self.__clean_field(fields[3])
                          if len(fields) > 3 else None),
-                archivo_origen=archivo_origen
+                precio=[0]
             )
 
             if len(fields) > 4 and fields[4]:
-                concepto.precio = self.__parse_decimal(fields[4])
+                precio = self.__parse_decimal(fields[4])
+                concepto.precio.insert(0, precio)
 
             if len(fields) > 5 and fields[5]:
                 concepto.fecha = self.__clean_field(fields[5])
@@ -84,7 +85,6 @@ class RecordParser:
 
             descomposion = Descomposicion(
                 codigo_padre=codigo,
-                archivo_origen=archivo_origen
             )
 
             componentes = fields[2].split('\\')
@@ -96,7 +96,6 @@ class RecordParser:
 
                 componente = ComponenteDescomposicion(
                     codigo_componente=codigo,
-                    archivo_origen=archivo_origen
                 )
 
                 if i + 1 < len(componentes) and componentes[i + 1]:
@@ -143,7 +142,6 @@ class RecordParser:
             medicion = Medicion(
                 codigo_padre=codigo_padre,
                 codigo_hijo=codigo_hijo,
-                archivo_origen=archivo_origen
             )
 
             # Campo 2: {POSICION\} - opcional
@@ -166,7 +164,7 @@ class RecordParser:
             # LONGITUD\LATITUD\ALTURA\} - líneas de medición
             if len(fields) > 4 and fields[4]:
                 lineas_medicion = self.__parse_lineas_medicion(
-                    fields[4], archivo_origen)
+                    fields[4])
                 medicion.lineas_medición = lineas_medicion
 
             # Campo 5: [ETIQUETA] - opcional
@@ -196,8 +194,7 @@ class RecordParser:
 
             texto = Texto(
                 codigo=self.__clean_field(fields[1]),
-                texto=self.__clean_field(fields[2]) if len(fields) > 2 else "",
-                archivo_origen=archivo_origen
+                texto=self.__clean_field(fields[2]) if len(fields) > 2 else ""
             )
 
             return texto
@@ -206,37 +203,7 @@ class RecordParser:
             logger.error(f"Error parseando texto: {e}")
             return None
 
-    def parse_texto_pliego(
-        self,
-        record: str,
-        archivo_origen: str = None
-    ) -> Optional[TextoPliego]:
-        """
-        Parsea un registro ~X
-        Formato: ~X|CODIGO|TEXTO_PLIEGO|TIPO
-        """
-        try:
-            fields = record.split(settings.FIELD_SEPARATOR)
 
-            if len(fields) < 3:
-                return None
-
-            texto_pliego = TextoPliego(
-                codigo=self.__clean_field(fields[1]),
-                texto_pliego=self.__clean_field(fields[2])
-                if len(fields) > 2 else "",
-                archivo_origen=archivo_origen
-            )
-
-            if len(fields) > 3:
-                texto_pliego.tipo_pliego = self.__clean_field(fields[3])
-
-            texto_pliego.contar_articulos()
-            return texto_pliego
-
-        except Exception as e:
-            logger.error(f"Error parseando texto de pliego: {e}")
-            return None
 
     def __parse_lineas_medicion(
         self,
@@ -257,7 +224,7 @@ class RecordParser:
                 if i + 5 >= len(partes):
                     break
 
-                linea = LineaMedicion(archivo_origen=archivo_origen)
+                linea = LineaMedicion()
 
                 # TIPO - campo 0
                 tipo_str = partes[i].strip()

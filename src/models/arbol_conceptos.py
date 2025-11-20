@@ -3,16 +3,30 @@ from src.models.medicion import Medicion
 from src.models.concepto import Concepto
 
 from typing import Optional, List, Dict, Any
+from datetime import datetime
 from decimal import Decimal
 from pydantic import Field
+
+import re
 
 
 class NodoConcepto(BC3BaseModel):
     """Nodo del arbol de conceptos"""
 
+    # NUEVO: ID único del nodo en el árbol
+    nodo_id: Optional[str] = Field(
+        None,
+        description=("ID único del nodo en el árbol (puede"
+                     " ser diferente al código del concepto)")
+    )
+
     concepto: Concepto = Field(
         ...,
         description="Datos del concepto asociado (~C)"
+    )
+
+    updates: List[datetime] = Field(
+        [datetime.now().date().isoformat()]
     )
 
     codigo_padre: Optional[str] = Field(
@@ -56,13 +70,13 @@ class NodoConcepto(BC3BaseModel):
         description="Indica el número de mediciones asociadas"
     )
 
-    importe_propio: Optional[Decimal] = Field(
+    importe_propio: Optional[List[Decimal]] = Field(
         None,
         description="Importe del concepto sin incluir hijos"
     )
 
-    importe_total_arbol: Optional[Decimal] = Field(
-        0,
+    importe_total_arbol: Optional[List[Decimal]] = Field(
+        None,
         description="Importe total incluyendo el importe de los hijos"
     )
 
@@ -76,6 +90,8 @@ class NodoConcepto(BC3BaseModel):
         self.numero_hijos = len(self.codigos_hijos)
         self.tiene_hijos = self.numero_hijos > 0
         self.numero_mediciones = len(self.mediciones)
+
+        # importe_propio es una lista igual que concepto.precio
         self.importe_propio = self.concepto.precio
 
         # Calcular el total de mediciones
@@ -127,7 +143,14 @@ class ArbolConceptos(BC3BaseModel):
 
     nodos: Dict[str, NodoConcepto] = Field(
         default_factory=dict,
-        description="Diccionario de los nodos indexados por su código"
+        description=("Diccionario de los nodos indexados por"
+                     "nodo_id (único en el árbol)")
+    )
+
+    # NUEVO: Mapeo inverso código → lista de nodo_ids
+    codigos_a_nodos: Dict[str, List[str]] = Field(
+        default_factory=dict,
+        description="Mapeo: código_concepto → [lista de nodo_ids que lo usan]"
     )
 
     nodos_raiz: List[str] = Field(
@@ -152,12 +175,12 @@ class ArbolConceptos(BC3BaseModel):
     )
 
     importe_total_presupuesto: Optional[Decimal] = Field(
-        0,
+        None,
         description="Importe total de todo el presupuesto"
     )
 
     # Agregar campo archivo_origen
-    archivo_origen: Optional[str] = Field(
+    proyecto: Optional[str] = Field(
         None,
         description="Archivo BC3 de origen"
     )
@@ -166,23 +189,61 @@ class ArbolConceptos(BC3BaseModel):
         self,
         nodo: NodoConcepto
     ):
-        """Agrega un nodo al árbol"""
-        self.nodos[nodo.concepto.codigo] = nodo
+        """Agrega un nodo al árbol (para nodos únicos, sin duplicados)"""
+        # Usar código como nodo_id por defecto
+        nodo_id = nodo.concepto.codigo
+        nodo.nodo_id = nodo_id
+
+        self.nodos[nodo_id] = nodo
+
+        # Registrar en mapeo inverso
+        if nodo_id not in self.codigos_a_nodos:
+            self.codigos_a_nodos[nodo_id] = []
+        self.codigos_a_nodos[nodo_id].append(nodo_id)
 
         if nodo.es_raiz():
-            if nodo.concepto.codigo not in self.nodos_raiz:
-                self.nodos_raiz.append(nodo.concepto.codigo)
+            if nodo_id not in self.nodos_raiz:
+                self.nodos_raiz.append(nodo_id)
 
         nivel = nodo.nivel_jerarquico
         if nivel not in self.nodos_por_nivel:
             self.nodos_por_nivel[nivel] = []
 
-        if nodo.concepto.codigo not in self.nodos_por_nivel[nivel]:
-            self.nodos_por_nivel[nivel].append(nodo.concepto.codigo)
+        if nodo_id not in self.nodos_por_nivel[nivel]:
+            self.nodos_por_nivel[nivel].append(nodo_id)
 
         self.calcular_estadisticas()
 
-    def establecer_relacion_padre_hijo(  # CORREGIDO: nombre del método
+    def agregar_nodo_duplicado(
+        self,
+        nodo: NodoConcepto,
+        nodo_id: str,
+        codigo_concepto: str
+    ):
+        """Agrega un nodo duplicado con ID único diferente al código"""
+        nodo.nodo_id = nodo_id
+        self.nodos[nodo_id] = nodo
+
+        # Registrar en mapeo inverso
+        if codigo_concepto not in self.codigos_a_nodos:
+            self.codigos_a_nodos[codigo_concepto] = []
+        self.codigos_a_nodos[codigo_concepto].append(nodo_id)
+
+        nivel = nodo.nivel_jerarquico
+        if nivel not in self.nodos_por_nivel:
+            self.nodos_por_nivel[nivel] = []
+
+        if nodo_id not in self.nodos_por_nivel[nivel]:
+            self.nodos_por_nivel[nivel].append(nodo_id)
+
+        self.calcular_estadisticas()
+
+    def obtener_nodos_por_codigo(self, codigo: str) -> List[NodoConcepto]:
+        """Obtiene TODOS los nodos para un código (puede haber duplicados)"""
+        nodo_ids = self.codigos_a_nodos.get(codigo, [])
+        return [self.nodos[nid] for nid in nodo_ids if nid in self.nodos]
+
+    def establecer_relacion_padre_hijo(
         self,
         codigo_padre: str,
         codigo_hijo: str
@@ -244,7 +305,6 @@ class ArbolConceptos(BC3BaseModel):
         return [self.nodos[codigo] for codigo in nodo_padre.codigos_hijos
                 if codigo in self.nodos]
 
-    # TODO: Estudiar la posibiolidad de no recursividad
     def obtener_todos_descendientes(
         self,
         codigo_padre: str
@@ -280,7 +340,7 @@ class ArbolConceptos(BC3BaseModel):
             nodo = self.nodos[nodo.codigo_padre]
             ruta.append(nodo)
 
-        return list(reversed(ruta))  # CORREGIDO: era list.reverse(ruta)
+        return list(reversed(ruta))
 
     def calcular_importes_arbol(self):
         """Calcula importes totales considerando la estructura del árbol"""
@@ -290,63 +350,53 @@ class ArbolConceptos(BC3BaseModel):
                 for codigo in self.nodos_por_nivel[nivel]:
                     self._calcular_importe_nodo(codigo)
 
-        # Calcular importe total del presupuesto
+        # Calcular importe total del presupuesto (suma de todos los elementos)
         total_presupuesto = Decimal('0')
         for codigo_raiz in self.nodos_raiz:
             nodo_raiz = self.nodos[codigo_raiz]
             if nodo_raiz.importe_total_arbol:
-                total_presupuesto += nodo_raiz.importe_total_arbol
+                for importe in nodo_raiz.importe_total_arbol:
+                    total_presupuesto += importe
 
-        self.importe_total_presupuesto = total_presupuesto
+        self.importe_total_presupuesto = (total_presupuesto
+                                          if total_presupuesto > 0 else None)
 
     def obtener_estructura_json(
         self
     ) -> Dict[str, Any]:
         """Convierte el árbol a una estructura JSON anidada"""
+
         def _nodo_a_dict(nodo: NodoConcepto) -> Dict[str, Any]:
+            def sort_key(s):
+                return [int(text) if text.isdigit() else text.lower()
+                        for text in re.split(r'(\d+)', s)]
+
             hijos = []
-            for codigo_hijo in nodo.codigos_hijos:
+            nodos = sorted(nodo.codigos_hijos, key=sort_key)
+            for codigo_hijo in nodos:
                 if codigo_hijo in self.nodos:
                     hijos.append(_nodo_a_dict(self.nodos[codigo_hijo]))
 
             return {
                 'codigo': nodo.concepto.codigo,
+                'nodo_id': nodo.nodo_id,
                 'resumen': nodo.concepto.resumen,
-                'unidad': nodo.concepto.unidad,
-                'precio': (float(nodo.concepto.precio)
+                'updates': nodo.updates,
+                'precio': ([float(p) for p in nodo.concepto.precio]
                            if nodo.concepto.precio else None),
-                'nivel': nodo.nivel_jerarquico,
-                'tipo': nodo.concepto.tipo,
-                'es_capitulo': nodo.concepto.es_capitulo,
-                'es_partida': nodo.concepto.es_partida,
-                'numero_hijos': nodo.numero_hijos,
-                'numero_mediciones': nodo.numero_mediciones,
-                'medicion_total': (float(nodo.medicion_total)
-                                   if nodo.medicion_total else None),
-                'importe_propio': (float(nodo.importe_propio)
-                                   if nodo.importe_propio else None),
-                'importe_total_arbol': (float(nodo.importe_total_arbol)
-                                        if nodo.importe_total_arbol else None),
                 'ruta': nodo.get_path_string(),
-                'mediciones': [med.dict() for med in nodo.mediciones],
+                'mediciones': [linea.dict()
+                               for linea in nodo.mediciones[0].lineas_medición]
+                if len(nodo.mediciones) > 0 else [],
                 'hijos': hijos
             }
 
-        estructura = {
-            'metadata': {
-                'total_nodos': self.total_nodos,
-                'niveles_maximos': self.niveles_maximos,
-                'importe_total_presupuesto': (
-                    float(self.importe_total_presupuesto)
-                    if self.importe_total_presupuesto else None)
-            },
-            'arbol': []
-        }
+        estructura = []
 
         # Construir árbol desde las raíces
         for codigo_raiz in self.nodos_raiz:
             if codigo_raiz in self.nodos:
-                estructura['arbol'].append(
+                estructura.append(
                     _nodo_a_dict(self.nodos[codigo_raiz]))
 
         return estructura
@@ -367,8 +417,8 @@ class ArbolConceptos(BC3BaseModel):
         if nivel not in self.nodos_por_nivel:
             self.nodos_por_nivel[nivel] = []
 
-        if nodo.concepto.codigo not in self.nodos_por_nivel[nivel]:
-            self.nodos_por_nivel[nivel].append(nodo.concepto.codigo)
+        if nodo.nodo_id not in self.nodos_por_nivel[nivel]:
+            self.nodos_por_nivel[nivel].append(nodo.nodo_id)
 
         self.calcular_estadisticas()
 
@@ -382,14 +432,18 @@ class ArbolConceptos(BC3BaseModel):
 
         nodo = self.nodos[codigo]
 
-        # Importe propio
-        importe_total = nodo.importe_propio or Decimal('0')
+        # Inicializar con lista vacía
+        importe_total = []
+
+        # Agregar importe propio (que es una lista)
+        if nodo.importe_propio:
+            importe_total.extend(nodo.importe_propio)
 
         # Sumar importes de hijos directos
         for codigo_hijo in nodo.codigos_hijos:
             if codigo_hijo in self.nodos:
                 hijo = self.nodos[codigo_hijo]
                 if hijo.importe_total_arbol:
-                    importe_total += hijo.importe_total_arbol
+                    importe_total.extend(hijo.importe_total_arbol)
 
-        nodo.importe_total_arbol = importe_total
+        nodo.importe_total_arbol = importe_total if importe_total else None

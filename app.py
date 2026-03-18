@@ -1,4 +1,4 @@
-from src.controllers import upload_controller, get_controller
+from src.controllers import upload_controller, get_controller, update_controller
 
 from fastapi import FastAPI
 
@@ -8,6 +8,11 @@ app = FastAPI(title="API Importador BC3", version="1.0.0")
 app.include_router(
     upload_controller.router,
     prefix="/upload"
+)
+
+app.include_router(
+    update_controller.router,
+    prefix="/update"
 )
 
 app.include_router(

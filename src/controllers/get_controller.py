@@ -25,11 +25,11 @@ async def check_project(project_name: str):
 
 
 @router.get(
-    "/project/presupuesto/{project_name}",
+    "/project/presupuesto/{project_name}/{date}",
     summary="Obtiene el presupuesto de un proyecto"
 )
-async def get_project(project_name: str):
-    response = service.get_by_project(project_name)
+async def get_project(project_name: str, date: str):
+    response = service.get_project_by_date(project_name, date)
 
     if not response or response is None:
         raise HTTPException(

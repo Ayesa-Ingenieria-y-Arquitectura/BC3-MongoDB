@@ -62,6 +62,50 @@ class BC3ArbolRepository(BC3Repository):
             logger.error(f"Error guardando estructura del árbol: {e}")
             return {'success': False, 'error': str(e)}
 
+    def save_estructura_json(
+        self,
+        proyecto: str,
+        estructura_json: Any
+    ) -> Dict[str, Any]:
+        """
+        Guarda la estructura completa del arbol a partir de un JSON anidado
+        """
+        if not self.connection._is_connected():
+            logger.error("No hay conexión a la base de datos")
+            return {'error': 'No hay conexión'}
+
+        try:
+            collection = self.connection.get_collection(self.ARBOL_COLLECTION)
+            if collection is None:
+                return {
+                    'success': False,
+                    'error': 'No se pudo acceder a la colección'
+                }
+
+            documento_arbol = {
+                '_id': proyecto,
+                'fecha_creacion': datetime.now().date().isoformat(),
+                'estructura_json': estructura_json,
+            }
+
+            documento_arbol = self._convert_decimals(documento_arbol)
+
+            result = collection.update_one(
+                {'_id': proyecto},
+                {'$set': documento_arbol},
+                upsert=True
+            )
+
+            return {
+                'success': True,
+                'upserted': result.upserted_id is not None,
+                'modified': result.modified_count > 0
+            }
+
+        except Exception as e:
+            logger.error(f"Error guardando estructura del Árbol: {e}")
+            return {'success': False, 'error': str(e)}
+
     # Métodos de consulta del árbol
 
 
